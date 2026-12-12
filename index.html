@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Verification System</title>
+  <script src="https://cloudflare.com"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { margin: 0; background: #f4f7fb; color: #1e293b; }
+    header { background: #0f172a; color: #fff; padding: 1.5rem; text-align: center; }
+    header h1 { margin: 0; font-size: 1.6rem; }
+    header p { margin: 0.4rem 0 0; color: #94a3b8; font-size: 0.95rem; }
+    .container { max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+    .tabs { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
+    .tab-btn {
+      flex: 1; padding: 0.8rem; border: none; border-radius: 8px;
+      background: #e2e8f0; color: #334155; font-weight: 600; cursor: pointer;
+    }
+    .tab-btn.active { background: #2563eb; color: #fff; }
+    .card {
+      background: #fff; padding: 1.5rem; border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.06); display: none;
+    }
+    .card.active { display: block; }
+    label { display: block; font-weight: 600; margin: 0.9rem 0 0.3rem; font-size: 0.9rem; }
+    input, select {
+      width: 100%; padding: 0.7rem; border: 1px solid #cbd5e1;
+      border-radius: 6px; font-size: 1rem; background: #fff;
+    }
+    input[type="file"] { padding: 0.5rem; background: #f8fafc; }
+    .hint { font-size: 0.8rem; color: #64748b; margin-top: 0.25rem; }
+    button.action-btn {
+      width: 100%; margin-top: 1.2rem; padding: 0.85rem; border: none;
+      border-radius: 6px; background: #16a34a; color: #fff;
+      font-size: 1rem; font-weight: 600; cursor: pointer;
+    }
+    button.action-btn:hover { background: #15803d; }
+    button.print-btn {
+      width: 100%; margin-top: 0.8rem; padding: 0.75rem; border: none;
+      border-radius: 6px; background: #1e293b; color: #fff;
+      font-size: 0.95rem; font-weight: 600; cursor: pointer;
+    }
+    .result-box {
+      margin-top: 1.2rem; padding: 1rem; border-radius: 8px;
+      display: none; font-size: 0.95rem; line-height: 1.5;
+    }
+    .success { background: #dcfce7; border: 1px solid #86efac; color: #166534; }
+    .warning { background: #fef9c3; border: 1px solid #fde047; color: #854d0e; }
+    .error { background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; }
+    .hash-text { font-family: monospace; word-break: break-all; font-size: 0.8rem; }
+    .qr-wrapper {
+      margin-top: 1rem; padding: 0.8rem; background: #fff; border-radius: 8px;
+      display: inline-block; border: 1px solid #cbd5e1;
+    }
+
+    /* PRINTABLE CERTIFICATE STYLING */
+    #printCertificate { display: none; }
+    @media print {
+      body * { visibility: hidden; }
+      #printCertificate, #printCertificate * { visibility: visible; }
+      #printCertificate {
+        display: block; position: fixed; left: 0; top: 0; width: 100%;
+        padding: 2.5rem; border: 8px double #0f172a; background: #fff;
+        color: #0f172a; text-align: center;
+      }
+      .cert-title { font-size: 2rem; font-weight: 700; margin-bottom: 0.5rem; text-transform: uppercase; letter-spacing: 2px; }
+      .cert-sub { font-size: 1rem; color: #475569; margin-bottom: 2rem; }
+      .cert-name { font-size: 1.8rem; font-weight: 700; color: #1d4ed8; margin: 1rem 0; border-bottom: 2px solid #cbd5e1; display: inline-block; padding: 0 2rem 0.3rem; }
+      .cert-details { margin: 1.5rem auto; max-width: 500px; text-align: left; font-size: 0.95rem; line-height: 1.8; }
+      .cert-qr { margin-top: 1.5rem; display: flex; justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🛡️ Digital Verification System</h1>
+  <p>Issue, hash, and verify tamper-proof digital records & files</p>
+</header>
+
+<div class="container">
+  <div class="tabs">
+    <button class="tab-btn active" id="tabVerify" onclick="switchTab('verify')">Verify Record / File</button>
+    <button class="tab-btn" id="tabIssue" onclick="switchTab('issue')">Issue New Record</button>
+  </div>
+
+  <!-- VERIFY SECTION -->
+  <div id="verify" class="card active">
+    <h2>Public Verification Portal</h2>
+    <p>Enter a Verification ID to check authenticity. (Try demo ID: <strong>DVS-2026-8841</strong>)</p>
+
+    <label for="verifyId">Verification ID</label>
+    <input type="text" id="verifyId" placeholder="e.g., DVS-2026-8841" />
+
+    <label for="verifyFile">Upload Document to Verify Integrity (Optional - PDF / Image)</label>
+    <input type="file" id="verifyFile" accept=".pdf,image/*" />
+    <div class="hint">Upload the original PDF or image to check if its SHA-256 hash matches the issued record.</div>
+
+    <button class="action-btn" onclick="verifyRecord()">Verify Authenticity</button>
+    <div id="verifyResult" class="result-box"></div>
+  </div>
+
+  <!-- ISSUE SECTION -->
+  <div id="issue" class="card">
+    <h2>Issue Digital Record</h2>
+    <p>Generate a unique Verification ID, QR code, and SHA-256 file fingerprint.</p>
+
+    <label for="holderName">Holder Full Name</label>
+    <input type="text" id="holderName" placeholder="e.g., Shwetha R" />
+
+    <label for="docType">Document Type</label>
+    <select id="docType">
+      <option value="Academic Certificate">Academic Certificate</option>
+      Identity Credential (KYC)</option>
+      <option value="Employment Letter">Employment Letter</option>
+    </select>
+
+    <label for="issueDate">Issue Date</label>
+    <input type="date" id="issueDate" />
+
+    <label for="issueFile">Attach Original Document (Optional - PDF / Image)</label>
+    <input type="file" id="issueFile" accept=".pdf,image/*" />
+    <div class="hint">If attached, the file's exact cryptographic hash will be locked to this ID.</div>
+
+    <button class="action-btn" onclick="issueRecord()">Generate Verification ID & QR</button>
+    <div id="issueResult" class="result-box success"></div>
+  </div>
+</div>
+
+<!-- HIDDEN PRINTABLE CERTIFICATE TEMPLATE -->
+<div id="printCertificate">
+  <div class="cert-title">Certificate of Verification</div>
+  <div class="cert-sub">Official Tamper-Proof Digital Credential</div>
+  <p>This certifies that the digital record below is authentic and verified:</p>
+  <div class="cert-name" id="certHolderName"></div>
+  <div class="cert-details">
+    <strong>Verification ID:</strong> <span id="certId"></span><br>
+    <strong>Document Type:</strong> <span id="certDocType"></span><br>
+    <strong>Issue Date:</strong> <span id="certDate"></span><br>
+    <strong>File Attached:</strong> <span id="certFileName"></span><br>
+    <strong>SHA-256 Hash:</strong> <span class="hash-text" id="certHash"></span>
+  </div>
+  <div class="cert-qr" id="certQrContainer"></div>
+  <p style="font-size: 0.8rem; color: #64748b; margin-top: 1rem;">Scan QR code or visit the Digital Verification Portal to verify online.</p>
+</div>
+
+<script>
+  const defaultRecords = {
+    "DVS-2026-8841": {
+      name: "Shwetha R",
+      type: "Academic Certificate",
+      date: "2026-12-12",
+      fileName: "None (Metadata Record)",
+      hash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    }
+  };
+
+  function getRecords() {
+    const saved = JSON.parse(localStorage.getItem("dvs_records") || "{}");
+    return { ...defaultRecords, ...saved };
+  }
+
+  function switchTab(tabId) {
+    document.querySelectorAll(".card").forEach(c => c.classList.remove("active"));
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    document.getElementById(tabId).classList.add("active");
+    if (tabId === 'verify') document.getElementById('tabVerify').classList.add("active");
+    if (tabId === 'issue') document.getElementById('tabIssue').classList.add("active");
+  }
+
+  async function hashText(text) {
+    const data = new TextEncoder().encode(text);
+    const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function hashFile(file) {
+    const arrayBuffer = await file.arrayBuffer();
+    const hashBuffer = await crypto.subtle.digest("SHA-256", arrayBuffer);
+    return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  function getVerifyUrl(id) {
+    const baseUrl = window.location.origin + window.location.pathname;
+    return `${baseUrl}?id=${encodeURIComponent(id)}`;
+  }
+
+  function renderQrCode(elementId, text, size = 128) {
+    const container = document.getElementById(elementId);
+    container.innerHTML = "";
+    new QRCode(container, {
+      text: text,
+      width: size,
+      height: size,
+      colorDark: "#0f172a",
+      colorLight: "#ffffff"
+    });
+  }
+
+  function printCertificate(id) {
+    const records = getRecords();
+    const rec = records[id];
+    if (!rec) return;
+
+    document.getElementById("certHolderName").textContent = rec.name;
+    document.getElementById("certId").textContent = id;
+    document.getElementById("certDocType").textContent = rec.type;
+    document.getElementById("certDate").textContent = rec.date;
+    document.getElementById("certFileName").textContent = rec.fileName || "None";
+    document.getElementById("certHash").textContent = rec.hash;
+
+    renderQrCode("certQrContainer", getVerifyUrl(id), 120);
+    setTimeout(() => window.print(), 250);
+  }
+
+  async function issueRecord() {
+    const name = document.getElementById("holderName").value.trim();
+    const type = document.getElementById("docType").value;
+    const date = document.getElementById("issueDate").value;
+    const fileInput = document.getElementById("issueFile");
+    const resBox = document.getElementById("issueResult");
+
+    if (!name || !date) {
+      alert("Please enter both the holder name and issue date.");
+      return;
+    }
+
+    const randomNum = Math.floor(1000 + Math.random() * 9000);
+    const id = `DVS-2026-${randomNum}`;
+
+                                      
